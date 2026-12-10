@@ -1,0 +1,9 @@
+# Local Cloudflare Worker environment.
+# Copy to `.dev.vars` for `pnpm preview` / `wrangler dev`. Never commit `.dev.vars`.
+# Production: set the real key with `pnpm dlx wrangler secret put GROQ_API_KEY`.
+NEXTJS_ENV=development
+# Groq API key retrieved here: https://console.groq.com/keys
+GROQ_API_KEY=
+# Optional model overrides (defaults shown; must match wrangler.jsonc vars in production)
+# GROQ_MODEL=llama-3.3-70b-versatile
+# GROQ_TRANSCRIPTION_MODEL=whisper-large-v3-turbo
