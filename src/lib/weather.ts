@@ -56,13 +56,22 @@ const clean = (s: string) => s.replace(/[?!.]+$/g, "").trim()
 	.replace(/\b(today['’]?s?|tomorrow['’]?s?|tonight|right now|now|currently|please|this morning|this afternoon|this evening|like|outside|in (?:fahrenheit|celsius))\b/gi, " ")
 	.replace(/\s+/g, " ").trim();
 
-export async function weatherReply(history: Message[]): Promise<string | null> {
+export function hasWeatherContext(previous?: string) {
+	return previous === askCity || !!previous?.startsWith("**Weather in ");
+}
+
+export async function weatherReply(history: Message[], target?: { city: string; tomorrow: boolean }): Promise<string | null> {
 	const latest = history.at(-1);
 	if (latest?.role !== "user") return null;
 	const q = latest.content?.trim() ?? "";
 	const prev = history.at(-2)?.content ?? "";
 	const previous = [...history].reverse().find(m =>
 		m.role === "assistant" && m.content?.startsWith("**Weather in "))?.content?.match(/^\*\*Weather in (.+?)\*\*/)?.[1];
+	const pendingTomorrow = prev === askCity && /\b(?:tomorrow|tmrw)\b/i.test(history.at(-3)?.content ?? "");
+	if (target) {
+		return forecast(target.city || previous || "", target.tomorrow || pendingTomorrow);
+	}
+	// Keep basic weather available if the editor is unavailable.
 	const followup = prev === askCity && q.split(/\s+/).length <= 5 && !weatherWords.test(q) && !/^(what|how|why|who|when|tell|write|can|do|is|explain|help|give|my|hi|hello|thanks|never|no|stop|cancel|forget|please)\b/i.test(q);
 	const more = prev.startsWith("**Weather in ") && /^(?:and |what about |how about )?(?:tomorrow|today|tonight|in .+)\??$/i.test(q);
 	if (!weatherWords.test(q) && !followup && !more) return null;
@@ -79,8 +88,11 @@ export async function weatherReply(history: Message[]): Promise<string | null> {
 		if (!/^(what|how|tell|show|give|can|could|check|will|is|do|the|current|get|local|any|i)\b/i.test(before)) city = before;
 	}
 	if (!city) city = previous ?? "";
-	if (!city || city.length > 90 || !/^[\p{L}\p{M}\d ,.'’()-]+$/u.test(city)) return followup ? null : askCity;
-	const tomorrow = /\btomorrow/i.test(q) || (followup && /\btomorrow/i.test(history.at(-3)?.content ?? ""));
+	return forecast(city, /\btomorrow/i.test(q) || (followup && pendingTomorrow));
+}
+
+async function forecast(city: string, tomorrow: boolean) {
+	if (!city || city.length > 90 || !/^[\p{L}\p{M}\d ,.'’()-]+$/u.test(city)) return askCity;
 	try {
 		const place = await locate(city);
 		if (!place) return "I couldn't find that location. Try the city and state or country.";

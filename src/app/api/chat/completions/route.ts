@@ -1,4 +1,6 @@
 import { dateContext } from "@/lib/date-context";
+import { preparePrompt } from "@/lib/prepare-prompt";
+import { hasWeatherContext, weatherReply } from "@/lib/weather";
 import { bindings, guard, cloudChat, reply } from "@/lib/worker-ai";
 import type { NextRequest } from "next/server";
 import {
@@ -45,11 +47,25 @@ export async function POST(req: NextRequest) {
 			.map(({role, content}) => ({role, content}));
 		const last = turns.at(-1);
 		if (last?.role !== "user") return Response.json({ error: "Missing prompt" }, { status: 400 });
-		const text = clock.answer(last.content);
-		if (text) return reply(text);
+		const prepared = await preparePrompt(last.content, bindings().AI, hasWeatherContext(turns.at(-2)?.content));
+		last.content = prepared.text;
+		const finish = (response: Response, route: string) => {
+			response.headers.set("X-Prompt-Processing", prepared.status);
+			response.headers.set("X-Chat-Route", route);
+			return response;
+		};
+		const text = clock.answer(last.content) ??
+			(prepared.intent === "date" ? clock.answer("date") :
+				prepared.intent === "time" ? clock.answer("current time") : undefined);
+		if (text) return finish(reply(text), "clock");
+		if (prepared.intent === "weather" || prepared.status === "fallback") {
+			const weather = await weatherReply(turns, prepared.intent === "weather" ?
+				{ city: prepared.city ?? "", tomorrow: !!prepared.tomorrow } : undefined);
+			if (weather !== null) return finish(reply(weather), "weather");
+		}
 		const apiKey = bindings().GROQ_API_KEY || getGroqApiKey();
 		const messages = [{role:"system", content:clock.system}, ...turns];
-		if (!apiKey) return await cloudChat(messages);
+		if (!apiKey) return finish(await cloudChat(messages), "chat");
 
 		const upstream = await fetch(`${GROQ_API_BASE}/chat/completions`, {
 			method: "POST",
@@ -147,14 +163,14 @@ export async function POST(req: NextRequest) {
 			},
 		});
 
-		return new Response(readableStream, {
+		return finish(new Response(readableStream, {
 			headers: {
 				"Content-Type": "text/event-stream",
 				"Cache-Control": "no-cache, no-transform",
 				Connection: "keep-alive",
 				"X-Accel-Buffering": "no",
 			},
-		});
+		}), "chat");
 	} catch (error) {
 		console.error("API error:", error);
 		return new Response(JSON.stringify({ error: "Something went wrong" }), {

@@ -32,9 +32,11 @@ The Next.js app runs on Cloudflare Workers. It uses Workers AI for chat and tran
 
 ## How it works
 
-The Worker uses the server clock and browser time zone to answer direct date and time questions. Other messages include a fresh clock reading alongside the recent conversation. The browser asks for a city when needed and looks up weather using [Open-Meteo](https://open-meteo.com/). The geocoder receives a place name and the forecast request sends coordinates. No GPS permission is needed. The app formats weather reports directly. Later chat requests include recent reports as context.
+The browser displays the original message. Before routing a request, the Worker asks Llama 3.3 on Workers AI to correct spelling and grammar and identify the intent. The editor receives just the latest message and a flag indicating a weather follow-up. Code, links, quoted content, and prompts longer than 2,400 characters bypass editing. Invalid edits or editor timeouts fall back to the original input. The response headers `X-Prompt-Processing` and `X-Chat-Route` report the processing status and destination without exposing prompt text.
 
-Run `node tests/context.mts` with Node 24 to test time zones, typo handling, weather reports and failure cases using simulated weather data.
+The Worker answers date and time questions from its clock and the browser time zone. It asks for missing cities and retrieves weather from [Open-Meteo](https://open-meteo.com/) using a place name for geocoding and coordinates for the forecast. No GPS permission is needed. Other requests go to the configured chat model with recent conversation history. The model cannot supply arbitrary API URLs.
+
+Run `node tests/context.mts` and `node tests/editor.mts` with Node 24 to test time zones, input editing, weather reports, and failure handling with simulated services.
 
 ## Getting Started
 

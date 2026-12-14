@@ -1,4 +1,3 @@
-import { weatherReply } from "@/lib/weather";
 import { useState, useCallback, useEffect } from "react";
 import type { ChatCompletionTool } from "groq-sdk/resources/chat/completions.mjs";
 
@@ -50,11 +49,6 @@ export function useCompletion({
 		setLoading(true);
 
 		try {
-			const weather = await weatherReply(messages);
-			if (weather !== null) {
-				setMessages(prev => [...prev, { role: "assistant", content: weather }]);
-				return;
-			}
 			const response = await fetch("/api/chat/completions", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
