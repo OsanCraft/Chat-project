@@ -68,7 +68,7 @@ export async function weatherReply(history: Message[]): Promise<string | null> {
 	if (!weatherWords.test(q) && !followup && !more) return null;
 	if (/^(?:explain|define|write|describe|why|how does|how do|translate|compare)\b/i.test(q) ||
 		/\b(weathering|weather api|weather app|body temperature|temperature of|model temperature|climate change)\b/i.test(q)) return null;
-	const text = clean(q).replace(/^(?:what about|how about|and) /i, "");
+	const text = clean(q.replace(/^(?:what about|how about|and)\s+/i, ""));
 	const match = text.match(weatherWords);
 	const after = match ? text.slice((match.index ?? 0) + match[0].length) : text;
 	let city = clean(after).replace(/^(?:is it |is the |is |will it be )?(?:in|at|for|near|around)\s+/i, "")
