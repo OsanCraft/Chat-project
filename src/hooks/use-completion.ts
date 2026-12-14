@@ -1,3 +1,4 @@
+import { weatherReply } from "@/lib/weather";
 import { useState, useCallback, useEffect } from "react";
 import type { ChatCompletionTool } from "groq-sdk/resources/chat/completions.mjs";
 
@@ -49,10 +50,15 @@ export function useCompletion({
 		setLoading(true);
 
 		try {
+			const weather = await weatherReply(messages);
+			if (weather !== null) {
+				setMessages(prev => [...prev, { role: "assistant", content: weather }]);
+				return;
+			}
 			const response = await fetch("/api/chat/completions", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ messages, tools }),
+				body: JSON.stringify({ messages: messages.slice(-24), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
 			});
 
 			if (!response.ok) {
@@ -72,6 +78,7 @@ export function useCompletion({
 			const reader = response.body.getReader();
 			const decoder = new TextDecoder();
 
+			let buffer = "";
 			let done = false;
 			while (!done) {
 				const { value, done: doneReading } = await reader.read();
@@ -81,7 +88,9 @@ export function useCompletion({
 					const chunk = decoder.decode(value, { stream: true });
 
 					// The server sends SSE-like lines in the format:  data: chunk\n\n
-					const lines = chunk.split("\n\n");
+					buffer += chunk;
+					const lines = buffer.split("\n\n");
+					buffer = lines.pop() ?? "";
 					for (const line of lines) {
 						if (line.startsWith("data: ")) {
 							const data = line.slice("data: ".length);
@@ -126,7 +135,7 @@ export function useCompletion({
 		} finally {
 			setLoading(false);
 		}
-	}, [messages, tools]);
+	}, [messages]);
 
 	const addMessageAndSend = useCallback((message: CompletionMessage) => {
 		setMessages((prev) => [...prev, message]);

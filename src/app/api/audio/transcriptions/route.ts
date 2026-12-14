@@ -1,9 +1,9 @@
+import { bindings, guard, cloudVoice } from "@/lib/worker-ai";
 import { NextResponse } from "next/server";
 import {
 	GROQ_API_BASE,
 	getGroqApiKey,
 	groqErrorMessage,
-	missingApiKeyResponse,
 } from "@/lib/groq-server";
 
 const DEFAULT_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo";
@@ -17,12 +17,10 @@ const DEFAULT_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo";
  * Response shape is unchanged: `{ "transcription": "<text>" }`.
  */
 export async function POST(request: Request) {
-	const apiKey = getGroqApiKey();
-	if (!apiKey) {
-		return missingApiKeyResponse();
-	}
-
 	try {
+		const blocked = await guard(request, 2097152);
+		if (blocked) return blocked;
+		const apiKey = bindings().GROQ_API_KEY || getGroqApiKey();
 		const formData = await request.formData();
 		const audioFile = formData.get("audio");
 
@@ -33,6 +31,8 @@ export async function POST(request: Request) {
 			);
 		}
 
+		if (audioFile.size > 2097152) return Response.json({ error: "Recording too large" }, { status: 413 });
+		if (!apiKey) return await cloudVoice(audioFile);
 		const upstreamForm = new FormData();
 		upstreamForm.append("file", audioFile, "audio.webm");
 		upstreamForm.append(

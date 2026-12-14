@@ -6,18 +6,20 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { MicButton } from "./mic-button";
 
-import { cn } from "@/lib/utils";
+
 
 export function ChatComponent({
 	messages,
 	error,
 	handleNewMessage,
 	defaultPrompt,
+	loading,
 }: {
 	messages: CompletionMessage[];
 	error?: Error | null;
 	handleNewMessage: (message: string) => void;
 	defaultPrompt: string;
+	loading: boolean;
 }) {
 	const chatContainerRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -25,7 +27,8 @@ export function ChatComponent({
 
 	const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
-		handleNewMessage(input);
+		if (loading || !input.trim()) return;
+		handleNewMessage(input.trim());
 		setInput("");
 	};
 
@@ -53,17 +56,10 @@ export function ChatComponent({
 					{messages.map((message, index) => (
 						<div
 							key={`${message.role}-${index}`}
-							className={cn(
-								"last:mb-10",
-								!message.tool_calls && "max-w-[500px]",
-							)}
+							className="last:mb-10 max-w-[600px]"
 						>
 							<div className="opacity-50">{message.role}</div>
-							<MarkdownBlock>
-								{message.tool_calls
-									? `(using tool) ${message.tool_calls[0].function.name} ${JSON.stringify(message.tool_calls[0].function.arguments)}`
-									: message.content}
-							</MarkdownBlock>
+							<MarkdownBlock>{message.content}</MarkdownBlock>
 						</div>
 					))}
 				</div>
@@ -86,10 +82,10 @@ export function ChatComponent({
 					autoFocus
 					ref={inputRef}
 				/>
-				<Button type="submit">
-					<CornerDownLeft className="w-4 h-4" /> Send
+				<Button type="submit" disabled={loading || !input.trim()}>
+					<CornerDownLeft className="w-4 h-4" /> {loading ? "Checking…" : "Send"}
 				</Button>
-				<MicButton onTranscription={handleNewMessage} />
+				{!loading && <MicButton onTranscription={handleNewMessage} />}
 			</form>
 		</div>
 	);

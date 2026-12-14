@@ -1,9 +1,10 @@
+import { dateContext } from "@/lib/date-context";
+import { bindings, guard, cloudChat, reply } from "@/lib/worker-ai";
 import type { NextRequest } from "next/server";
 import {
 	GROQ_API_BASE,
 	getGroqApiKey,
 	groqErrorMessage,
-	missingApiKeyResponse,
 } from "@/lib/groq-server";
 
 // Default chat model (see GROQ_MODEL in wrangler.jsonc to override).
@@ -29,24 +30,26 @@ interface GroqStreamChunk {
  * so existing client hooks (useCompletion) work unchanged.
  */
 export async function POST(req: NextRequest) {
-	const apiKey = getGroqApiKey();
-	if (!apiKey) {
-		return missingApiKeyResponse();
-	}
-
 	try {
-		const body = (await req.json()) as {
-			messages?: unknown;
-			tools?: unknown;
-			model?: string;
-		};
-		const { messages, tools } = body;
-		if (!messages || !Array.isArray(messages)) {
-			return new Response(JSON.stringify({ error: "Missing prompt" }), {
-				status: 400,
-				headers: { "Content-Type": "application/json" },
-			});
-		}
+		const blocked = await guard(req, 65536);
+		if (blocked) return blocked;
+		const body = (await req.json()) as { messages?: unknown; timeZone?: unknown };
+		const history = body.messages;
+		if (!Array.isArray(history) || !history.length)
+			return Response.json({ error: "Missing prompt" }, { status: 400 });
+		if (JSON.stringify(body).length > 65536)
+			return Response.json({ error: "Start a new conversation." }, { status: 413 });
+		const clock = dateContext(body.timeZone);
+		const turns = history.filter(m => (m?.role === "user" || m?.role === "assistant") &&
+			typeof m.content === "string" && m.content.trim()).slice(-24)
+			.map(({role, content}) => ({role, content}));
+		const last = turns.at(-1);
+		if (last?.role !== "user") return Response.json({ error: "Missing prompt" }, { status: 400 });
+		const text = clock.answer(last.content);
+		if (text) return reply(text);
+		const apiKey = bindings().GROQ_API_KEY || getGroqApiKey();
+		const messages = [{role:"system", content:clock.system}, ...turns];
+		if (!apiKey) return await cloudChat(messages);
 
 		const upstream = await fetch(`${GROQ_API_BASE}/chat/completions`, {
 			method: "POST",
@@ -55,11 +58,11 @@ export async function POST(req: NextRequest) {
 				"Content-Type": "application/json",
 			},
 			body: JSON.stringify({
-				model: body.model ?? process.env.GROQ_MODEL ?? DEFAULT_MODEL,
+				max_tokens: 1024,
+				model: process.env.GROQ_MODEL ?? DEFAULT_MODEL,
 				messages,
 				stream: true,
 				temperature: 0.5,
-				tools,
 			}),
 		});
 
