@@ -71,7 +71,8 @@ export async function weatherReply(history: Message[]): Promise<string | null> {
 	const text = clean(q.replace(/^(?:what about|how about|and)\s+/i, ""));
 	const match = text.match(weatherWords);
 	const after = match ? text.slice((match.index ?? 0) + match[0].length) : text;
-	let city = clean(after).replace(/^(?:is it |is the |is |will it be )?(?:in|at|for|near|around)\s+/i, "")
+	let city = clean(after).replace(/^forecast(?:\s+|$)/i, "")
+		.replace(/^(?:is it |is the |is |will it be )?(?:in|at|for|near|around)\s+/i, "")
 		.replace(/^(?:is it|is|it|here|near me|my location|in my area|in my city|in|for|at)$/i, "").trim();
 	if (!city && match && match.index) {
 		const before = clean(text.slice(0,match.index));
@@ -82,7 +83,7 @@ export async function weatherReply(history: Message[]): Promise<string | null> {
 	const tomorrow = /\btomorrow/i.test(q) || (followup && /\btomorrow/i.test(history.at(-3)?.content ?? ""));
 	try {
 		const place = await locate(city);
-		if (!place) return followup ? null : "I couldn't find that location. Try the city and state or country.";
+		if (!place) return "I couldn't find that location. Try the city and state or country.";
 		const label = [place.name,place.admin1 || place.country].filter(Boolean).join(", ");
 		const data = await get<Forecast>("https://api.open-meteo.com/v1/forecast", {
 			latitude: String(place.latitude), longitude: String(place.longitude),
