@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
 
 export default nextConfig;
 
-// Enables Cloudflare bindings/`process.env` integration during `next dev`
-// when running via OpenNext on Cloudflare Workers. No-op outside dev.
-initOpenNextCloudflareForDev();
+// Only next dev needs a remote proxy for Workers AI bindings.
+if (process.env.NODE_ENV === "development") {
+	initOpenNextCloudflareForDev();
+}
